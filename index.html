@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Merge Studio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #dde1e7;
+      --shadow-dark: #b8bec7;
+      --shadow-light: #ffffff;
+      --text: #4a5568;
+      --text-muted: #9aa5b4;
+      --accent: #5b8dee;
+      --accent-dark: #3a6fd8;
+      --accent-glow: rgba(91,141,238,0.25);
+      --danger: #e07b7b;
+      --success: #5dc9a0;
+      --radius: 18px;
+      --card-radius: 14px;
+      --neu-out: 6px 6px 14px var(--shadow-dark), -6px -6px 14px var(--shadow-light);
+      --neu-in:  inset 4px 4px 10px var(--shadow-dark), inset -4px -4px 10px var(--shadow-light);
+      --neu-sm:  4px 4px 8px var(--shadow-dark), -4px -4px 8px var(--shadow-light);
+      --neu-lg:  10px 10px 24px var(--shadow-dark), -10px -10px 24px var(--shadow-light);
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      font-family: 'Nunito', sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      padding: 36px 24px 60px;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    .logo-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg);
+      box-shadow: var(--neu-out);
+      border-radius: 50px;
+      padding: 10px 24px;
+      margin-bottom: 12px;
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo-text { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.3px; }
+    .header-sub { font-size: 0.82rem; color: var(--text-muted); font-weight: 400; }
+
+    /* ── Drop Zone ── */
+    .drop-zone {
+      background: var(--bg);
+      box-shadow: var(--neu-out);
+      border-radius: var(--radius);
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: box-shadow 0.25s, transform 0.2s;
+      margin-bottom: 28px;
+      border: 2px dashed transparent;
+      max-width: 680px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .drop-zone:hover { transform: translateY(-2px); box-shadow: var(--neu-lg); }
+    .drop-zone.drag-active {
+      box-shadow: var(--neu-in);
+      border-color: var(--accent);
+      transform: scale(0.99);
+    }
+    .dz-icon {
+      width: 56px; height: 56px;
+      background: var(--bg);
+      box-shadow: var(--neu-out);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px;
+      margin: 0 auto 14px;
+    }
+    .dz-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
+    .dz-sub { font-size: 0.8rem; color: var(--text-muted); }
+    .dz-sub span { color: var(--accent); font-weight: 700; }
+
+    /* ── Pages Section ── */
+    .pages-section { max-width: 100%; margin: 0 0 24px; }
+    .sec-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .sec-title { font-weight: 800; font-size: 0.95rem; }
+    .badge {
+      font-size: 0.72rem; font-weight: 700;
+      background: var(--bg);
+      box-shadow: var(--neu-in);
+      padding: 4px 13px; border-radius: 20px;
+      color: var(--text-muted);
+    }
+
+    /* ── Grid ── */
+    .pages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 20px;
+    }
+
+    /* ── Page Card ── */
+    .page-card {
+      background: var(--bg);
+      box-shadow: var(--neu-sm);
+      border-radius: var(--card-radius);
+      padding: 12px;
+      width: 100%;
+      cursor: grab;
+      transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s;
+      position: relative;
+      user-select: none;
+    }
+    .page-card:hover { box-shadow: var(--neu-out); transform: translateY(-3px); }
+    .page-card:active { cursor: grabbing; }
+    .page-card.is-dragging { opacity: 0.35; box-shadow: var(--neu-in); transform: scale(0.96); }
+    .page-card.drop-target {
+      box-shadow: 0 0 0 2px var(--accent), var(--neu-sm);
+    }
+
+    .file-chip {
+      position: absolute; top: 9px; left: 9px;
+      font-size: 0.65rem; font-weight: 800;
+      padding: 4px 10px; border-radius: 8px;
+      color: #fff;
+      max-width: calc(100% - 18px);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      pointer-events: none;
+      text-transform: uppercase; letter-spacing: 0.3px;
+    }
+
+    .thumb-wrap {
+      border-radius: 9px;
+      overflow: hidden;
+      background: #fff;
+      min-height: 260px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .page-canvas { display: block; width: 100%; border-radius: 9px; }
+    .thumb-loading {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; background: #f5f6f8; border-radius: 9px;
+    }
+    .mini-spinner {
+      width: 22px; height: 22px;
+      border: 2px solid var(--shadow-dark);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    .thumb-loading-text { font-size: 0.68rem; color: var(--text-muted); }
+
+    .card-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 10px; padding: 0 3px;
+    }
+    .page-label { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); }
+    .card-actions { display: flex; gap: 6px; }
+    .ic-btn {
+      width: 30px; height: 30px; border: none;
+      background: var(--bg); box-shadow: var(--neu-sm);
+      border-radius: 9px; cursor: pointer;
+      font-size: 0.75rem; display: flex; align-items: center; justify-content: center;
+      transition: box-shadow 0.15s, color 0.15s;
+      color: var(--text-muted);
+    }
+    .ic-btn:hover { box-shadow: var(--neu-out); color: var(--text); }
+    .ic-btn:active { box-shadow: var(--neu-in); }
+    .ic-btn.del:hover { color: var(--danger); }
+    .ic-btn.eye:hover { color: var(--accent); }
+
+    /* ── Action Bar ── */
+    .action-bar {
+      max-width: 100%; margin: 0 auto;
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      padding-top: 20px;
+    }
+    .btn {
+      border: none; background: var(--bg); box-shadow: var(--neu-out);
+      border-radius: 14px; padding: 13px 24px;
+      font-family: 'Nunito', sans-serif; font-weight: 700; font-size: 0.88rem;
+      cursor: pointer; color: var(--text); transition: box-shadow 0.2s, transform 0.15s;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .btn:hover { box-shadow: var(--neu-lg); transform: translateY(-1px); }
+    .btn:active { box-shadow: var(--neu-in); transform: translateY(0); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+      color: #fff;
+      box-shadow: 5px 5px 14px rgba(58,111,216,0.4), -3px -3px 10px rgba(255,255,255,0.6);
+    }
+    .btn-primary:hover {
+      box-shadow: 7px 7px 18px rgba(58,111,216,0.5), -4px -4px 12px rgba(255,255,255,0.7);
+    }
+    .btn-primary:active {
+      box-shadow: inset 4px 4px 10px rgba(0,0,0,0.2), inset -2px -2px 6px rgba(255,255,255,0.15);
+    }
+    .btn-ghost { color: var(--danger); }
+
+    /* ── Empty ── */
+    .empty-hint {
+      text-align: center; padding: 32px 16px;
+      color: var(--text-muted); font-size: 0.83rem;
+    }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(160,168,178,0.6);
+      backdrop-filter: blur(8px);
+      z-index: 100; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--bg);
+      box-shadow: 24px 24px 56px rgba(0,0,0,0.25), -10px -10px 28px rgba(255,255,255,0.85);
+      border-radius: 24px;
+      padding: 20px 20px 20px;
+      width: min(96vw, 1100px);
+      height: calc(100vh - 40px);
+      display: flex; flex-direction: column; gap: 14px;
+      animation: popIn 0.22s ease;
+      overflow: hidden;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.96); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+    .modal-top {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .modal-title { font-weight: 800; font-size: 1rem; }
+    .modal-file-name {
+      font-size: 0.75rem; color: var(--text-muted); margin-top: 3px; font-weight: 400;
+    }
+    .modal-close-btn {
+      width: 36px; height: 36px; border: none;
+      background: var(--bg); box-shadow: var(--neu-sm);
+      border-radius: 10px; cursor: pointer; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--text-muted); transition: box-shadow 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .modal-close-btn:hover { box-shadow: var(--neu-out); color: var(--danger); }
+    .modal-canvas-wrap {
+      flex: 1;
+      background: #f0f2f5;
+      border-radius: 16px;
+      box-shadow: var(--neu-in);
+      padding: 16px;
+      overflow: auto;
+      display: flex; align-items: flex-start; justify-content: center;
+      min-height: 0;
+    }
+    #modalCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+    }
+    .modal-nav {
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      flex-shrink: 0; padding-bottom: 2px;
+    }
+    .modal-info { font-size: 0.85rem; color: var(--text-muted); min-width: 80px; text-align: center; font-weight: 700; }
+    .nav-btn {
+      width: 44px; height: 44px; border: none; background: var(--bg);
+      box-shadow: var(--neu-sm); border-radius: 12px; cursor: pointer;
+      font-size: 1rem; display: flex; align-items: center; justify-content: center;
+      color: var(--text); transition: box-shadow 0.15s;
+    }
+    .nav-btn:hover { box-shadow: var(--neu-out); }
+    .nav-btn:active { box-shadow: var(--neu-in); }
+    .nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 28px; right: 24px;
+      padding: 11px 20px; border-radius: 12px;
+      font-size: 0.82rem; font-weight: 700; color: #fff;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.2);
+      transform: translateY(70px); opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+      z-index: 999; pointer-events: none;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { background: var(--success); }
+    .toast.error   { background: var(--danger); }
+    .toast.info    { background: var(--accent); }
+
+    /* ── Spinner ── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+      flex-shrink: 0;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--shadow-dark); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo-wrap">
+    <div class="logo-icon">📄</div>
+    <span class="logo-text">PDF Merge Studio</span>
+  </div>
+  <p class="header-sub">Drag pages to reorder &nbsp;·&nbsp; Preview before merging &nbsp;·&nbsp; Download in one click</p>
+</header>
+
+<!-- Drop Zone -->
+<div class="drop-zone" id="dropZone">
+  <div class="dz-icon">⬆</div>
+  <p class="dz-title">Drop PDF files here</p>
+  <p class="dz-sub">or <span>click to browse</span> — multiple files supported</p>
+  <input type="file" id="fileInput" accept=".pdf" multiple style="display:none">
+</div>
+
+<!-- Pages -->
+<div id="pagesSection" class="pages-section" style="display:none">
+  <div class="sec-header">
+    <span class="sec-title">Page Order</span>
+    <span class="badge" id="pageCount">0 pages</span>
+  </div>
+  <div class="pages-grid" id="pagesGrid"></div>
+</div>
+
+<!-- Empty hint -->
+<div id="emptyHint" class="empty-hint">No PDFs added yet. Drop files above to get started.</div>
+
+<!-- Action bar -->
+<div id="actionBar" class="action-bar" style="display:none">
+  <button class="btn btn-ghost" onclick="clearAll()">
+    <span>🗑</span> Clear All
+  </button>
+  <button class="btn btn-primary" id="mergeBtn" onclick="mergePDFs()">
+    <span>⬇</span> Merge &amp; Download
+  </button>
+</div>
+
+<!-- Preview Modal -->
+<div class="modal-backdrop" id="previewModal">
+  <div class="modal-box">
+    <div class="modal-top">
+      <div>
+        <div class="modal-title" id="modalPageTitle">Preview</div>
+        <div class="modal-file-name" id="modalFileName"></div>
+      </div>
+      <button class="modal-close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-canvas-wrap">
+      <canvas id="modalCanvas"></canvas>
+    </div>
+    <div class="modal-nav">
+      <button class="nav-btn" id="prevBtn" onclick="modalNav(-1)">◀</button>
+      <span class="modal-info" id="modalInfo"></span>
+      <button class="nav-btn" id="nextBtn" onclick="modalNav(1)">▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+  // ── Suppress known PDF.js noise (fake worker in iframe, malformed PDF data warnings) ──
+  const _warn = console.warn.bind(console);
+  const _error = console.error.bind(console);
+  const SUPPRESS = [
+    'fake worker', 'Setting up fake', 'Badly formatted number',
+    'TT: undefined function', 'getImageData', 'Warning:'
+  ];
+  const shouldSuppress = args =>
+    SUPPRESS.some(s => String(args[0] ?? '').includes(s));
+  console.warn  = (...a) => { if (!shouldSuppress(a)) _warn(...a);  };
+  console.error = (...a) => { if (!shouldSuppress(a)) _error(...a); };
+
+  // ── Use blob-based worker so it runs off-main-thread even in iframe ──
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  // ── State ──────────────────────────────────────────────
+  let pages = [];
+  // page: { id, fileId, fileName, pageIndex (0-based), pdfBytes (Uint8Array), color }
+
+  const FILE_COLORS = ['#5b8dee','#e0896f','#5dc9a0','#e07b9c','#a07bd8','#4db8c4','#d8b55a'];
+  let colorCursor = 0;
+  let dragSrcIdx = null;
+  let previewIdx = 0;
+
+  // ── DOM refs ───────────────────────────────────────────
+  const $ = id => document.getElementById(id);
+  const dropZone   = $('dropZone');
+  const fileInput  = $('fileInput');
+  const pagesGrid  = $('pagesGrid');
+
+  // ── Drop Zone ──────────────────────────────────────────
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-active');
+  });
+  dropZone.addEventListener('dragleave', e => {
+    if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove('drag-active');
+  });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-active');
+    const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+    if (!files.length) { showToast('Only PDF files are supported', 'error'); return; }
+    files.forEach(loadPDF);
+  });
+
+  fileInput.addEventListener('change', e => {
+    [...e.target.files].forEach(loadPDF);
+    fileInput.value = '';
+  });
+
+  // ── Load PDF ───────────────────────────────────────────
+  async function loadPDF(file) {
+    const fileId = `f${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const color  = FILE_COLORS[colorCursor % FILE_COLORS.length];
+    colorCursor++;
+
+    const buf = await file.arrayBuffer();
+    const pdfBytes = new Uint8Array(buf);
+
+    try {
+      const pdf = await pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise;
+      for (let i = 0; i < pdf.numPages; i++) {
+        pages.push({ id: `${fileId}-${i}`, fileId, fileName: file.name, pageIndex: i, pdfBytes, color });
+      }
+      refreshUI();
+      showToast(`${file.name} — ${pdf.numPages} page${pdf.numPages !== 1 ? 's' : ''} added`, 'success');
+    } catch (err) {
+      showToast(`Failed to load ${file.name}`, 'error');
+    }
+  }
+
+  // ── Render thumbnail ───────────────────────────────────
+  async function renderThumb(page, canvas, loadingEl) {
+    try {
+      const pdf     = await pdfjsLib.getDocument({ data: page.pdfBytes.slice() }).promise;
+      const pdfPage = await pdf.getPage(page.pageIndex + 1);
+      const scale   = 260 / pdfPage.getViewport({ scale: 1 }).width;
+      const vp      = pdfPage.getViewport({ scale });
+      canvas.width  = vp.width;
+      canvas.height = vp.height;
+      await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      if (loadingEl) loadingEl.style.display = 'none';
+    } catch (_) {
+      if (loadingEl) loadingEl.innerHTML = '<span style="font-size:0.65rem;color:#c47c7c">Error</span>';
+    }
+  }
+
+  // ── Render Grid ────────────────────────────────────────
+  function renderGrid() {
+    pagesGrid.innerHTML = '';
+    pages.forEach((page, idx) => {
+      const card = document.createElement('div');
+      card.className = 'page-card';
+      card.draggable = true;
+      card.dataset.idx = idx;
+
+      // Chip
+      const chip = document.createElement('div');
+      chip.className = 'file-chip';
+      chip.style.background = page.color;
+      chip.title = page.fileName;
+      chip.textContent = page.fileName.replace(/\.pdf$/i, '').substring(0, 12);
+      card.appendChild(chip);
+
+      // Thumb
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'thumb-wrap';
+
+      const loading = document.createElement('div');
+      loading.className = 'thumb-loading';
+      loading.innerHTML = '<div class="mini-spinner"></div><span class="thumb-loading-text">Loading…</span>';
+      thumbWrap.appendChild(loading);
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'page-canvas';
+      thumbWrap.appendChild(canvas);
+      card.appendChild(thumbWrap);
+      renderThumb(page, canvas, loading);
+
+      // Footer
+      const footer = document.createElement('div');
+      footer.className = 'card-footer';
+
+      const label = document.createElement('span');
+      label.className = 'page-label';
+      label.textContent = `p. ${idx + 1}`;
+
+      const actions = document.createElement('div');
+      actions.className = 'card-actions';
+
+      const eyeBtn = document.createElement('button');
+      eyeBtn.className = 'ic-btn eye';
+      eyeBtn.title = 'Preview';
+      eyeBtn.textContent = '👁';
+      eyeBtn.addEventListener('click', e => { e.stopPropagation(); openPreview(idx); });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'ic-btn del';
+      delBtn.title = 'Remove page';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        pages.splice(idx, 1);
+        refreshUI();
+      });
+
+      actions.appendChild(eyeBtn);
+      actions.appendChild(delBtn);
+      footer.appendChild(label);
+      footer.appendChild(actions);
+      card.appendChild(footer);
+
+      // ── Drag & drop reorder ──
+      card.addEventListener('dragstart', e => {
+        dragSrcIdx = idx;
+        setTimeout(() => card.classList.add('is-dragging'), 0);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        document.querySelectorAll('.page-card').forEach(c => c.classList.remove('drop-target'));
+        dragSrcIdx = null;
+      });
+      card.addEventListener('dragover', e => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        document.querySelectorAll('.page-card').forEach(c => c.classList.remove('drop-target'));
+        if (dragSrcIdx !== null && dragSrcIdx !== idx) card.classList.add('drop-target');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('drop-target'));
+      card.addEventListener('drop', e => {
+        e.preventDefault();
+        card.classList.remove('drop-target');
+        if (dragSrcIdx !== null && dragSrcIdx !== idx) {
+          const moved = pages.splice(dragSrcIdx, 1)[0];
+          const target = dragSrcIdx < idx ? idx - 1 : idx;
+          pages.splice(target, 0, moved);
+          dragSrcIdx = null;
+          refreshUI();
+        }
+      });
+
+      pagesGrid.appendChild(card);
+    });
+  }
+
+  // ── Refresh UI ─────────────────────────────────────────
+  function refreshUI() {
+    const has = pages.length > 0;
+    $('pagesSection').style.display = has ? '' : 'none';
+    $('emptyHint').style.display    = has ? 'none' : '';
+    $('actionBar').style.display    = has ? '' : 'none';
+    $('pageCount').textContent      = `${pages.length} page${pages.length !== 1 ? 's' : ''}`;
+    renderGrid();
+  }
+
+  // ── Preview modal ──────────────────────────────────────
+  async function openPreview(idx) {
+    previewIdx = idx;
+    await drawModalPage();
+    $('previewModal').classList.add('open');
+  }
+
+  async function drawModalPage() {
+    const page = pages[previewIdx];
+    if (!page) return;
+    $('modalPageTitle').textContent = `Page ${previewIdx + 1} of ${pages.length}`;
+    $('modalFileName').textContent  = page.fileName;
+    $('modalInfo').textContent      = `${previewIdx + 1} / ${pages.length}`;
+    $('prevBtn').disabled = previewIdx === 0;
+    $('nextBtn').disabled = previewIdx === pages.length - 1;
+
+    const canvas = $('modalCanvas');
+    const ctx    = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.style.opacity = '0.4';
+
+    const pdf     = await pdfjsLib.getDocument({ data: page.pdfBytes.slice() }).promise;
+    const pdfPage = await pdf.getPage(page.pageIndex + 1);
+    // Use the actual inner width of the canvas wrap container for max sharpness
+    const wrap     = document.querySelector('.modal-canvas-wrap');
+    const maxW     = (wrap ? wrap.clientWidth - 32 : window.innerWidth * 0.88);
+    const devicePx = window.devicePixelRatio || 1;
+    const naturalW = pdfPage.getViewport({ scale: 1 }).width;
+    const scale    = (maxW / naturalW) * devicePx;
+    const vp       = pdfPage.getViewport({ scale });
+    canvas.width   = vp.width;
+    canvas.height  = vp.height;
+    canvas.style.width  = `${vp.width / devicePx}px`;
+    canvas.style.height = `${vp.height / devicePx}px`;
+    await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+    canvas.style.opacity = '1';
+  }
+
+  function closeModal() { $('previewModal').classList.remove('open'); }
+
+  function modalNav(dir) {
+    const next = previewIdx + dir;
+    if (next >= 0 && next < pages.length) { previewIdx = next; drawModalPage(); }
+  }
+
+  // ── Merge ──────────────────────────────────────────────
+  async function mergePDFs() {
+    if (!pages.length) return;
+    const btn = $('mergeBtn');
+    btn.innerHTML = '<span class="btn-spinner"></span> Merging…';
+    btn.disabled = true;
+
+    try {
+      const { PDFDocument } = PDFLib;
+      const merged  = await PDFDocument.create();
+      const docCache = new Map();
+
+      for (const page of pages) {
+        let src = docCache.get(page.fileId);
+        if (!src) {
+          src = await PDFDocument.load(page.pdfBytes);
+          docCache.set(page.fileId, src);
+        }
+        const [copied] = await merged.copyPages(src, [page.pageIndex]);
+        merged.addPage(copied);
+      }
+
+      merged.setTitle('Merged PDF — PDF Merge Studio');
+      const bytes = await merged.save();
+      const blob  = new Blob([bytes], { type: 'application/pdf' });
+      const url   = URL.createObjectURL(blob);
+      const a     = document.createElement('a');
+      a.href = url; a.download = 'merged.pdf'; a.click();
+      URL.revokeObjectURL(url);
+      showToast(`✓ ${pages.length} pages merged successfully!`, 'success');
+    } catch (err) {
+      showToast('Merge error: ' + err.message, 'error');
+    }
+
+    btn.innerHTML = '<span>⬇</span> Merge &amp; Download';
+    btn.disabled = false;
+  }
+
+  // ── Clear ──────────────────────────────────────────────
+  function clearAll() {
+    if (!pages.length) return;
+    pages = []; colorCursor = 0;
+    refreshUI();
+    showToast('All pages cleared');
+  }
+
+  // ── Toast ──────────────────────────────────────────────
+  let toastTimer;
+  function showToast(msg, type = 'info') {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = `toast show ${type}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.className = 'toast', 3200);
+  }
+
+  // ── Keyboard & backdrop ────────────────────────────────
+  $('previewModal').addEventListener('click', e => {
+    if (e.target === $('previewModal')) closeModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (!$('previewModal').classList.contains('open')) return;
+    if (e.key === 'ArrowLeft')  modalNav(-1);
+    if (e.key === 'ArrowRight') modalNav(1);
+    if (e.key === 'Escape')     closeModal();
+  });
+
+  refreshUI();
+</script>
+</body>
+</html>
