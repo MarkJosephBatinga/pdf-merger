@@ -324,6 +324,26 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--shadow-dark); border-radius: 4px; }
+
+    /* ── Touch targets ── */
+    .ic-btn { touch-action: manipulation; }
+    .btn    { touch-action: manipulation; }
+    .nav-btn { touch-action: manipulation; }
+
+    /* ── Mobile: use dynamic viewport height so modal fits inside visible area ── */
+    @supports (height: 100dvh) {
+      .modal-box { height: calc(100dvh - 40px); }
+    }
+
+    /* ── Small-screen grid / layout ── */
+    @media (max-width: 500px) {
+      body { padding: 20px 12px 60px; }
+      .pages-grid {
+        grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+        gap: 14px;
+      }
+      .thumb-wrap { min-height: 190px; }
+    }
   </style>
 </head>
 <body>
@@ -418,6 +438,7 @@
   let colorCursor = 0;
   let dragSrcIdx = null;
   let previewIdx = 0;
+  let tdSrcIdx = null, tdClone = null, tdActive = false;
 
   // ── DOM refs ───────────────────────────────────────────
   const $ = id => document.getElementById(id);
@@ -532,7 +553,8 @@
       eyeBtn.className = 'ic-btn eye';
       eyeBtn.title = 'Preview';
       eyeBtn.textContent = '👁';
-      eyeBtn.addEventListener('click', e => { e.stopPropagation(); openPreview(idx); });
+      eyeBtn.addEventListener('click',    e => { e.stopPropagation(); openPreview(idx); });
+      eyeBtn.addEventListener('touchend', e => { e.stopPropagation(); e.preventDefault(); openPreview(idx); });
 
       const delBtn = document.createElement('button');
       delBtn.className = 'ic-btn del';
@@ -540,6 +562,12 @@
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', e => {
         e.stopPropagation();
+        pages.splice(idx, 1);
+        refreshUI();
+      });
+      delBtn.addEventListener('touchend', e => {
+        e.stopPropagation();
+        e.preventDefault();
         pages.splice(idx, 1);
         refreshUI();
       });
@@ -580,6 +608,81 @@
         }
       });
 
+      // ── Touch drag for mobile / tablet ──
+      card.addEventListener('touchstart', e => {
+        if (e.target.closest('.ic-btn')) return; // let button taps through
+        tdSrcIdx = idx;
+        tdActive = false;
+      }, { passive: true });
+
+      card.addEventListener('touchmove', e => {
+        if (tdSrcIdx === null) return;
+        e.preventDefault(); // stop page scroll while dragging
+        const touch = e.touches[0];
+
+        if (!tdActive) {
+          tdActive = true;
+          tdClone = card.cloneNode(true);
+          tdClone.style.cssText = [
+            'position:fixed',
+            `width:${card.offsetWidth}px`,
+            'opacity:0.85',
+            'z-index:999',
+            'pointer-events:none',
+            'transform:scale(1.05) rotate(1.5deg)',
+            'border-radius:var(--card-radius)',
+            'box-shadow:var(--neu-lg)',
+            'transition:none',
+            'left:0',
+            'top:0',
+          ].join(';');
+          document.body.appendChild(tdClone);
+          card.classList.add('is-dragging');
+        }
+
+        tdClone.style.left = (touch.clientX - tdClone.offsetWidth / 2) + 'px';
+        tdClone.style.top  = (touch.clientY - 60) + 'px';
+
+        document.querySelectorAll('.page-card').forEach(c => c.classList.remove('drop-target'));
+        const el  = document.elementFromPoint(touch.clientX, touch.clientY);
+        const tgt = el?.closest?.('.page-card');
+        if (tgt && parseInt(tgt.dataset.idx) !== tdSrcIdx) tgt.classList.add('drop-target');
+      }, { passive: false });
+
+      const cleanTouchDrag = (card) => {
+        tdClone?.remove(); tdClone = null;
+        card.classList.remove('is-dragging');
+        document.querySelectorAll('.page-card').forEach(c => c.classList.remove('drop-target'));
+      };
+
+      card.addEventListener('touchend', e => {
+        if (tdSrcIdx === null) return;
+        const srcIdx = tdSrcIdx;
+        tdSrcIdx = null;
+        if (!tdActive) return;
+        tdActive = false;
+        cleanTouchDrag(card);
+
+        const touch = e.changedTouches[0];
+        const el    = document.elementFromPoint(touch.clientX, touch.clientY);
+        const tgt   = el?.closest?.('.page-card');
+        if (tgt) {
+          const tgtIdx = parseInt(tgt.dataset.idx);
+          if (!isNaN(tgtIdx) && srcIdx !== tgtIdx) {
+            const moved = pages.splice(srcIdx, 1)[0];
+            pages.splice(srcIdx < tgtIdx ? tgtIdx - 1 : tgtIdx, 0, moved);
+            refreshUI();
+          }
+        }
+      }, { passive: true });
+
+      card.addEventListener('touchcancel', () => {
+        tdSrcIdx = null;
+        if (!tdActive) return;
+        tdActive = false;
+        cleanTouchDrag(card);
+      });
+
       pagesGrid.appendChild(card);
     });
   }
@@ -597,8 +700,11 @@
   // ── Preview modal ──────────────────────────────────────
   async function openPreview(idx) {
     previewIdx = idx;
-    await drawModalPage();
+    // Show the modal FIRST so the DOM is laid out and clientWidth is readable,
+    // then wait one frame before measuring / rendering.
     $('previewModal').classList.add('open');
+    await new Promise(r => requestAnimationFrame(r));
+    await drawModalPage();
   }
 
   async function drawModalPage() {
@@ -615,21 +721,29 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     canvas.style.opacity = '0.4';
 
-    const pdf     = await pdfjsLib.getDocument({ data: page.pdfBytes.slice() }).promise;
-    const pdfPage = await pdf.getPage(page.pageIndex + 1);
-    // Use the actual inner width of the canvas wrap container for max sharpness
-    const wrap     = document.querySelector('.modal-canvas-wrap');
-    const maxW     = (wrap ? wrap.clientWidth - 32 : window.innerWidth * 0.88);
-    const devicePx = window.devicePixelRatio || 1;
-    const naturalW = pdfPage.getViewport({ scale: 1 }).width;
-    const scale    = (maxW / naturalW) * devicePx;
-    const vp       = pdfPage.getViewport({ scale });
-    canvas.width   = vp.width;
-    canvas.height  = vp.height;
-    canvas.style.width  = `${vp.width / devicePx}px`;
-    canvas.style.height = `${vp.height / devicePx}px`;
-    await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
-    canvas.style.opacity = '1';
+    try {
+      const pdf     = await pdfjsLib.getDocument({ data: page.pdfBytes.slice() }).promise;
+      const pdfPage = await pdf.getPage(page.pageIndex + 1);
+      const wrap    = document.querySelector('.modal-canvas-wrap');
+      // Fallback to 80 % of window width when clientWidth is 0 (e.g. first paint)
+      const rawW    = wrap ? wrap.clientWidth - 32 : 0;
+      const maxW    = rawW > 0 ? rawW : window.innerWidth * 0.80;
+      const devicePx = window.devicePixelRatio || 1;
+      const naturalW = pdfPage.getViewport({ scale: 1 }).width;
+      const scale    = (maxW / naturalW) * devicePx;
+      const vp       = pdfPage.getViewport({ scale });
+      canvas.width   = vp.width;
+      canvas.height  = vp.height;
+      canvas.style.width  = `${vp.width / devicePx}px`;
+      canvas.style.height = `${vp.height / devicePx}px`;
+      await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+      canvas.style.opacity = '1';
+    } catch (err) {
+      canvas.style.opacity = '1';
+      ctx.font = '14px sans-serif';
+      ctx.fillStyle = '#c47c7c';
+      ctx.fillText('Failed to render page', 16, 40);
+    }
   }
 
   function closeModal() { $('previewModal').classList.remove('open'); }
